@@ -41,6 +41,7 @@ jobs:
       - name: Build (unsigned, arm64 device)
         working-directory: firefox-ios
         run: |
+          set -o pipefail
           xcodebuild build \
             -project Client.xcodeproj \
             -scheme Fennec \
@@ -51,7 +52,14 @@ jobs:
             -skipPackagePluginValidation \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-            ARCHS=arm64
+            ARCHS=arm64 2>&1 | tee "$HOME/build.log"
+
+      - name: Show failure details
+        if: failure()
+        run: |
+          grep -nE "error:|failed with|commands failed|BUILD FAILED" "$HOME/build.log" | grep -v "LLVM Profile" | head -60
+          echo "-----"
+          grep -n -A12 "The following build commands failed" "$HOME/build.log" | head -40
 
       - name: Package IPA
         run: |
