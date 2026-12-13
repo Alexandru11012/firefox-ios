@@ -32,6 +32,13 @@ jobs:
           t = open(p2).read()
           assert 'samplingMode: options' in t, "samplingMode target not found"
           open(p2, 'w').write(t.replace('samplingMode: options', 'sampling: options'))
+          # iDroid: skip the whole intro onboarding (its cards don't render/crash there).
+          # Terms of service still shows; intro cards are marked as seen instead.
+          p3 = 'firefox-ios/Client/Coordinators/LaunchView/LaunchScreenViewModel.swift'
+          u = open(p3).read()
+          old3 = "            order.append(.intro(manager: introScreenManager))\n"
+          assert old3 in u, "intro target not found"
+          open(p3, 'w').write(u.replace(old3, "            introScreenManager.didSeeIntroScreen()\n"))
           print("patched")
           EOF
           git diff --stat
@@ -49,7 +56,7 @@ jobs:
           set -o pipefail
           xcodebuild build \
             -project Client.xcodeproj \
-            -scheme Fennec \
+            -scheme Firefox \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$HOME/DD" \
