@@ -27,6 +27,11 @@ jobs:
           new = "        return viewModel.instructionsPopup == nil\n"
           assert old in s, "patch target not found"
           open(p, 'w').write(s.replace(old, new))
+          # Xcode 26.x SDK uses the label "sampling:" instead of "samplingMode:"
+          p2 = 'BrowserKit/Sources/SummarizeKit/Backend/SummarizerConfig.swift'
+          t = open(p2).read()
+          assert 'samplingMode: options' in t, "samplingMode target not found"
+          open(p2, 'w').write(t.replace('samplingMode: options', 'sampling: options'))
           print("patched")
           EOF
           git diff --stat
