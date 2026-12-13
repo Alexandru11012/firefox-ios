@@ -1,0 +1,68 @@
+name: Build patched IPA
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: Patch onboarding (skip "set as default browser" card)
+        run: |
+          python3 - <<'EOF'
+          p = 'firefox-ios/Client/Nimbus/OnboardingFeatureLayer/NimbusOnboardingKitFeatureLayer.swift'
+          s = open(p).read()
+          old = "        return !(isDefaultBrowser && viewModel.instructionsPopup?.buttonAction == .openIosFxSettings)\n"
+          new = "        return viewModel.instructionsPopup == nil\n"
+          assert old in s, "patch target not found"
+          open(p, 'w').write(s.replace(old, new))
+          print("patched")
+          EOF
+          git diff --stat
+
+      - name: Bootstrap
+        run: ./bootstrap.sh firefox --force
+
+      - name: Resolve packages
+        working-directory: firefox-ios
+        run: xcodebuild -resolvePackageDependencies -onlyUsePackageVersionsFromResolvedFile
+
+      - name: Build (unsigned, arm64 device)
+        working-directory: firefox-ios
+        run: |
+          xcodebuild build \
+            -project Client.xcodeproj \
+            -scheme Fennec \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$HOME/DD" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64
+
+      - name: Package IPA
+        run: |
+          APP=$(find "$HOME/DD/Build/Products" -maxdepth 2 -name "*.app" -path "*-iphoneos/*" | grep -vi test | head -1)
+          echo "App: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Firefox-patched.ipa Payload
+          ls -lh Firefox-patched.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Firefox-patched-ipa
+          path: Firefox-patched.ipa
+          retention-days: 7
